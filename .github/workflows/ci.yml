@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "chore/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dev tools
+        run: pip install --upgrade pip pytest ruff
+
+      - name: Check Python syntax
+        run: python -m compileall -q train.py train_causes.py predict.py predict_cause.py test_random_sample.py hdfs_web tests
+
+      - name: Lint security utils, training scripts, and tests
+        run: ruff check --line-length 120 --select E,F,W,UP,B,C4 hdfs_web/security_utils.py hdfs_web/mapper_ipcount.py hdfs_web/reducer_ipcount.py train.py train_causes.py tests
+
+      - name: Run unit tests
+        run: pytest tests -v
