@@ -10,20 +10,24 @@ import zipfile
 import tempfile 
 import findspark
 
-# THIẾT LẬP MÔI TRƯỜNG BẮT BUỘC TRÊN WINDOWS
-# 💡 Thiết lập đường dẫn SPARK_HOME (Cần thiết cho PySpark)
-os.environ['SPARK_HOME'] = "G:\\Spark\\spark-3.5.7-bin-hadoop3"
-print(f"SPARK_HOME được thiết lập: {os.environ['SPARK_HOME']}")
-
-# 💡 Đã cập nhật HADOOP_HOME theo đường dẫn của người dùng
-os.environ['HADOOP_HOME'] = "G:\\hadoop\\hadoop-3.3.6"
-if not os.path.exists(os.path.join(os.environ['HADOOP_HOME'], 'bin', 'winutils.exe')):
-    print("!!! LƯU Ý QUAN TRỌNG: Không tìm thấy winutils.exe tại đường dẫn HADOOP_HOME đã thiết lập. Vui lòng kiểm tra lại để PySpark hoạt động ổn định.")
+# Thiết lập đường dẫn SPARK_HOME / HADOOP_HOME từ biến môi trường (xem .env.example)
+spark_home = os.environ.get('SPARK_HOME')
+if spark_home:
+    os.environ['SPARK_HOME'] = spark_home
+    print(f"SPARK_HOME được thiết lập: {spark_home}")
 else:
-    print(f"HADOOP_HOME được thiết lập thành công: {os.environ['HADOOP_HOME']}")
+    print("Cảnh báo: Chưa thiết lập biến môi trường SPARK_HOME.")
 
-# 💡 THÊM: Thiết lập thư mục cấu hình Hadoop
-os.environ['HADOOP_CONF_DIR'] = os.path.join(os.environ['HADOOP_HOME'], 'etc', 'hadoop')
+hadoop_home = os.environ.get('HADOOP_HOME')
+if hadoop_home:
+    os.environ['HADOOP_HOME'] = hadoop_home
+    os.environ.setdefault('HADOOP_CONF_DIR', os.path.join(hadoop_home, 'etc', 'hadoop'))
+    if os.name == 'nt' and not os.path.exists(os.path.join(hadoop_home, 'bin', 'winutils.exe')):
+        print("Lưu ý: Không tìm thấy winutils.exe trong HADOOP_HOME\\bin. PySpark trên Windows cần winutils.exe.")
+    else:
+        print(f"HADOOP_HOME được thiết lập: {hadoop_home}")
+else:
+    print("Cảnh báo: Chưa thiết lập biến môi trường HADOOP_HOME.")
 
 # 💡 THÊM: Thiết lập thư mục Temp cục bộ 
 TEMP_DIR = os.path.join(os.getcwd(), 'spark_temp_dir')
@@ -37,7 +41,7 @@ try:
 except:
     print("Cảnh báo: Không thể khởi tạo findspark. Đảm bảo SPARK_HOME đã được đặt.")
     
-os.environ['PYSPARK_PYTHON'] = os.path.join(os.path.dirname(os.sys.executable), 'python.exe')
+os.environ.setdefault('PYSPARK_PYTHON', os.sys.executable)
 
 from pyspark.sql import SparkSession
 # 💡 ĐÃ CẬP NHẬT: Thêm DoubleType để ép kiểu an toàn
@@ -67,10 +71,10 @@ log.setLevel(logging.ERROR)
 app = Flask(__name__)
 
 # --- CẤU HÌNH HDFS ---
-HDFS_WEB_URL = 'http://localhost:9870'
-HDFS_USER = 'hadoop' # Thay bằng username của bạn
+HDFS_WEB_URL = os.environ.get('HDFS_WEB_URL', 'http://localhost:9870')
+HDFS_USER = os.environ.get('HDFS_USER', 'hadoop')
 client = InsecureClient(HDFS_WEB_URL, user=HDFS_USER)
-HDFS_RPC_URL = 'hdfs://localhost:9000'
+HDFS_RPC_URL = os.environ.get('HDFS_RPC_URL', 'hdfs://localhost:9000')
 global_spark_session = None
 
 # --- KHỞI TẠO VÀ TẢI MÔ HÌNH DỰ ĐOÁN ---
@@ -824,7 +828,7 @@ def run_analysis():
         traceback.print_exc()
         
     except Exception as e:
-        result_lines.append(f"LỖỖI PHÂN TÍCH: {type(e).__name__}: {e}")
+        result_lines.append(f"LỖI PHÂN TÍCH: {type(e).__name__}: {e}")
         traceback.print_exc()
 
     return render_template('result.html', 
@@ -835,4 +839,4 @@ def run_analysis():
 
 
 if __name__ == '__main__':
-    app.run(debug=True, port=5000)
+    app.run(debug=os.environ.get('FLASK_DEBUG', 'false').lower() == 'true', port=int(os.environ.get('PORT', '5000')))

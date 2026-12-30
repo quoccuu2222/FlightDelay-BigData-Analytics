@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.venv/
+env/
+
+# Environment variables
+.env
+*.env.local
+
+# Spark / Hadoop temporary files
+spark_temp_dir/
+hdfs_web/spark_temp_dir/
+derby.log
+metastore_db/
+
+# Uploaded runtime files
+hdfs_web/uploads/*
+!hdfs_web/uploads/.gitkeep
+
+# Raw datasets (too large for Git)
+data/*.csv
+!data/.gitkeep
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
