@@ -1,4 +1,4 @@
-# BigData — Flight Delay Analytics & Prediction System
+# FlightDelay-BigData-Analytics
 
 Hệ thống phân tích dữ liệu lớn và dự đoán chuyến bay bị trễ (flight delay) kết hợp **Hadoop HDFS**, **PySpark**, **XGBoost**, **MapReduce** và giao diện web **Flask**.
 
