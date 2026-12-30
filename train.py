@@ -17,7 +17,6 @@ import json
 import logging
 import os
 import time
-from typing import List, Tuple
 
 import pandas as pd
 from sklearn.metrics import classification_report, confusion_matrix, roc_auc_score
@@ -48,7 +47,7 @@ def load_flight_data(data_dir: str, start_year: int, end_year: int, nrows: int) 
         )
 
     logger.info("Loading %d CSV files: %s", len(selected), selected)
-    dfs: List[pd.DataFrame] = []
+    dfs: list[pd.DataFrame] = []
     for path in selected:
         try:
             df_temp = pd.read_csv(path, nrows=nrows, low_memory=False, encoding="utf-8")
@@ -64,7 +63,7 @@ def load_flight_data(data_dir: str, start_year: int, end_year: int, nrows: int) 
 
 def oversample_training_set(
     X_train: pd.DataFrame, y_train: pd.Series, ratio: float = 0.5, random_state: int = 42
-) -> Tuple[pd.DataFrame, pd.Series]:
+) -> tuple[pd.DataFrame, pd.Series]:
     """Oversample minority class on the training split only."""
     train_df = X_train.copy()
     train_df["_target"] = y_train.values
@@ -88,18 +87,18 @@ def oversample_training_set(
 
 
 def build_model(use_gpu: bool, random_state: int) -> XGBClassifier:
-    params = dict(
-        n_estimators=250,
-        max_depth=8,
-        learning_rate=0.05,
-        subsample=0.8,
-        colsample_bytree=0.8,
-        scale_pos_weight=2,
-        eval_metric="logloss",
-        random_state=random_state,
-        tree_method="hist",
-        device="cuda" if use_gpu else "cpu",
-    )
+    params = {
+        "n_estimators": 250,
+        "max_depth": 8,
+        "learning_rate": 0.05,
+        "subsample": 0.8,
+        "colsample_bytree": 0.8,
+        "scale_pos_weight": 2,
+        "eval_metric": "logloss",
+        "random_state": random_state,
+        "tree_method": "hist",
+        "device": "cuda" if use_gpu else "cpu",
+    }
     return XGBClassifier(**params)
 
 
@@ -145,7 +144,7 @@ def main() -> None:
         model = build_model(use_gpu=True, random_state=args.random_state)
         model.fit(X_train_bal, y_train_bal)
         device_used = "cuda"
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — fall back cleanly when CUDA/GPU is unavailable
         logger.warning("GPU unavailable (%s). Falling back to CPU.", exc)
         model = build_model(use_gpu=False, random_state=args.random_state)
         model.fit(X_train_bal, y_train_bal)
@@ -169,7 +168,7 @@ def main() -> None:
         "mode": args.mode,
         "features": features,
         "device": device_used,
-        "rows_used": int(len(df)),
+        "rows_used": len(df),
         "delay_rate": float(df["Delayed"].mean()),
         "roc_auc": roc_auc,
         "confusion_matrix": cm,

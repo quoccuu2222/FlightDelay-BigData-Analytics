@@ -5,9 +5,9 @@ from __future__ import annotations
 import os
 import posixpath
 import re
-from typing import Iterable, Set
+from collections.abc import Iterable
 
-DEFAULT_ALLOWED_EXTENSIONS: Set[str] = {
+DEFAULT_ALLOWED_EXTENSIONS: set[str] = {
     ".csv",
     ".txt",
     ".json",
@@ -18,11 +18,11 @@ DEFAULT_ALLOWED_EXTENSIONS: Set[str] = {
 _INVALID_NAME_RE = re.compile(r"[\x00-\x1f/\\]")
 
 
-def parse_allowed_extensions(raw: str | None) -> Set[str]:
+def parse_allowed_extensions(raw: str | None) -> set[str]:
     """Parse a comma-separated extension list (e.g. '.csv,.txt')."""
     if not raw or not raw.strip():
         return set(DEFAULT_ALLOWED_EXTENSIONS)
-    exts: Set[str] = set()
+    exts: set[str] = set()
     for part in raw.split(","):
         cleaned = part.strip().lower()
         if not cleaned:

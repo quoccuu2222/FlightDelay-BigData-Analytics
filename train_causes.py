@@ -8,7 +8,6 @@ import json
 import logging
 import os
 import time
-from typing import List
 
 import joblib
 import pandas as pd
@@ -46,7 +45,7 @@ def load_flight_data(data_dir: str, start_year: int, end_year: int, nrows: int) 
             f"No CSV files matching years {start_year}-{end_year} found in '{data_dir}'."
         )
 
-    dfs: List[pd.DataFrame] = []
+    dfs: list[pd.DataFrame] = []
     for path in selected:
         logger.info("Reading %s", path)
         try:
@@ -107,7 +106,7 @@ def main() -> None:
         model = build_model(len(encoder.classes_), use_gpu=True, random_state=args.random_state)
         model.fit(X_train, y_train)
         device_used = "cuda"
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — fall back cleanly when CUDA/GPU is unavailable
         logger.warning("GPU unavailable (%s). Falling back to CPU.", exc)
         model = build_model(len(encoder.classes_), use_gpu=False, random_state=args.random_state)
         model.fit(X_train, y_train)
@@ -135,7 +134,7 @@ def main() -> None:
                 "features": features,
                 "device": device_used,
                 "classes": encoder.classes_.tolist(),
-                "rows_used": int(len(df)),
+                "rows_used": len(df),
                 "confusion_matrix": confusion_matrix(y_test, y_pred).tolist(),
                 "classification_report": report_dict,
                 "training_seconds": round(time.time() - start, 2),

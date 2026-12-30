@@ -24,7 +24,7 @@ jobs:
         run: python -m compileall -q train.py train_causes.py predict.py predict_cause.py test_random_sample.py hdfs_web tests
 
       - name: Lint security utils, training scripts, and tests
-        run: ruff check hdfs_web/security_utils.py hdfs_web/mapper_ipcount.py hdfs_web/reducer_ipcount.py train.py train_causes.py tests
+        run: ruff check --select E,F,W,UP,B,C4 hdfs_web/security_utils.py hdfs_web/mapper_ipcount.py hdfs_web/reducer_ipcount.py train.py train_causes.py tests
 
       - name: Run unit tests
         run: pytest -v

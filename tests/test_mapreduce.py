@@ -10,15 +10,13 @@ REDUCER = os.path.join(ROOT_DIR, "hdfs_web", "reducer_ipcount.py")
 
 class TestMapReduceIpCount(unittest.TestCase):
     def test_mapper_and_reducer_pipeline(self):
-        sample_log = "\n".join(
-            [
-                "192.168.1.10 GET /index.html 200",
-                "10.0.0.5 GET /login 200",
-                "192.168.1.10 POST /upload 201",
-                "",
-                "192.168.1.10 GET /analysis 200",
-                "10.0.0.5 GET /health 200",
-            ]
+        sample_log = (
+            "192.168.1.10 GET /index.html 200\n"
+            "10.0.0.5 GET /login 200\n"
+            "192.168.1.10 POST /upload 201\n"
+            "\n"
+            "192.168.1.10 GET /analysis 200\n"
+            "10.0.0.5 GET /health 200"
         )
 
         map_proc = subprocess.run(
