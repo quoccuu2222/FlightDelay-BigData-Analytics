@@ -1,0 +1,16 @@
+services:
+  web:
+    build: .
+    container_name: flight-delay-web
+    ports:
+      - "${PORT:-5000}:5000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HDFS_WEB_URL: ${HDFS_WEB_URL:-http://host.docker.internal:9870}
+      HDFS_RPC_URL: ${HDFS_RPC_URL:-hdfs://host.docker.internal:9000}
+      HDFS_USER: ${HDFS_USER:-hadoop}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-50}
+      FLASK_DEBUG: "false"
+    restart: unless-stopped

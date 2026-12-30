@@ -1,10 +1,11 @@
+from hdfs_web.security_utils import resolve_model_path
 import pandas as pd
 from xgboost import Booster, DMatrix
 
 print("🚀 Bắt đầu kiểm thử mô hình DỰ ĐOÁN DELAY...")
 
 # 1️⃣ Nạp mô hình đã huấn luyện
-model_path = "flight_delay_model.json"
+model_path = resolve_model_path("flight_delay_model.json")
 booster = Booster()
 booster.load_model(model_path)
 print(f"✅ Đã tải mô hình từ: {model_path}")

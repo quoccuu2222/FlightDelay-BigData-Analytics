@@ -9,6 +9,18 @@ from collections import Counter
 import zipfile 
 import tempfile 
 import findspark
+from security_utils import (
+    is_allowed_extension,
+    parse_allowed_extensions,
+    sanitize_entry_name,
+    sanitize_hdfs_path,
+)
+
+logging.basicConfig(
+    level=os.environ.get('LOG_LEVEL', 'INFO'),
+    format='%(asctime)s [%(levelname)s] %(name)s: %(message)s',
+)
+logger = logging.getLogger(__name__)
 
 # Thiết lập đường dẫn SPARK_HOME / HADOOP_HOME từ biến môi trường (xem .env.example)
 spark_home = os.environ.get('SPARK_HOME')
@@ -69,6 +81,9 @@ log = logging.getLogger('werkzeug')
 log.setLevel(logging.ERROR)
 
 app = Flask(__name__)
+MAX_UPLOAD_MB = int(os.environ.get('MAX_UPLOAD_MB', '50'))
+app.config['MAX_CONTENT_LENGTH'] = MAX_UPLOAD_MB * 1024 * 1024
+ALLOWED_EXTENSIONS = parse_allowed_extensions(os.environ.get('ALLOWED_EXTENSIONS'))
 
 # --- CẤU HÌNH HDFS ---
 HDFS_WEB_URL = os.environ.get('HDFS_WEB_URL', 'http://localhost:9870')
@@ -272,7 +287,25 @@ def generate_feature_importance_plot(model, title):
         return None, None
 
 
-# --- ROUTES CHO QUẢN LÝ LƯU TRỮ (Giữ nguyên) ---
+# --- HEALTH & STORAGE ROUTES ---
+
+@app.route('/health', methods=['GET'])
+def health():
+    """Lightweight health check for container orchestrators and monitoring."""
+    hdfs_ok = False
+    try:
+        client.list('/', status=False)
+        hdfs_ok = True
+    except Exception as exc:
+        logger.warning('HDFS health check failed: %s', exc)
+    status_code = 200 if hdfs_ok else 503
+    return jsonify({
+        'status': 'ok' if hdfs_ok else 'degraded',
+        'hdfs_connected': hdfs_ok,
+        'models_loaded': bool(MODEL_LOAD_SUCCESS),
+        'spark_initialized': global_spark_session is not None,
+    }), status_code
+
 
 @app.route('/')
 @app.route('/browse')
@@ -280,13 +313,14 @@ def generate_feature_importance_plot(model, title):
 def browse(path='/'):
     """Hiển thị danh sách file/thư mục trong HDFS"""
     try:
-        full_path = '/' + path.lstrip('/')
+        full_path = sanitize_hdfs_path(path)
         files = client.list(full_path, status=True)
 
         entries = []
         if full_path != '/':
             parent = os.path.dirname(full_path.rstrip('/'))
-            if parent == '': parent = '/'
+            if parent == '':
+                parent = '/'
             back_path = '' if parent == '/' else parent
             entries.append({'name': '...', 'type': 'directory', 'path': back_path})
 
@@ -303,74 +337,88 @@ def browse(path='/'):
         for b in breadcrumbs:
             cur += '/' + b
             crumbs.append({'name': b or 'root', 'path': cur})
-        
-        entries.sort(key=lambda x: (x['type'] != 'directory', x['name']))
 
+        entries.sort(key=lambda x: (x['type'] != 'directory', x['name']))
         return render_template('storage.html', entries=entries, current_path=full_path, breadcrumbs=crumbs)
+    except ValueError as ve:
+        return jsonify({'message': str(ve)}), 400
     except Exception as e:
-        return f"Lỗi khi duyệt HDFS: {e}"
+        logger.exception('Failed to browse HDFS path %s', path)
+        return f'Lỗi khi duyệt HDFS: {e}', 500
+
 
 @app.route('/upload', methods=['POST'])
 def upload():
     try:
-        # Lấy danh sách file (có thể nhiều)
         files = request.files.getlist('file')
-        path = request.form.get('path', '/')
-        
+        base_path = sanitize_hdfs_path(request.form.get('path', '/'))
+
         if not files or len(files) == 0:
             return jsonify({'message': 'Không có file nào được chọn để upload'}), 400
-        
+
         uploaded_files = []
-        
         for file in files:
-            hdfs_path = ('/' + os.path.join(path, file.filename).lstrip('/')).replace('\\', '/')
+            safe_name = sanitize_entry_name(file.filename)
+            if not is_allowed_extension(safe_name, ALLOWED_EXTENSIONS):
+                return jsonify({
+                    'message': f'Định dạng file không được phép: {safe_name}. Cho phép: {sorted(ALLOWED_EXTENSIONS)}'
+                }), 400
+            hdfs_path = sanitize_hdfs_path(f"{base_path.rstrip('/')}/{safe_name}")
             client.write(hdfs_path, file, overwrite=True)
             uploaded_files.append(hdfs_path)
-        
+
         return jsonify({
             'message': f'Upload thành công {len(uploaded_files)} file',
             'uploaded_files': uploaded_files
         })
-        
+    except ValueError as ve:
+        return jsonify({'message': str(ve)}), 400
     except Exception as e:
-        traceback.print_exc()
-        return jsonify({
-            'message': f"Lỗi khi upload: {type(e).__name__}: {e}"
-        }), 500
+        logger.exception('Upload failed')
+        return jsonify({'message': f'Lỗi khi upload: {type(e).__name__}: {e}'}), 500
 
 
 @app.route('/mkdir', methods=['POST'])
 def make_directory():
     try:
-        current_path = request.form.get('current_path', '/')
-        new_dir_name = request.form.get('dir_name')
-        if not new_dir_name:
-            return jsonify({'message': 'Tên thư mục không được để trống'}), 400
-        hdfs_path = os.path.join(current_path, new_dir_name).replace('\\', '/')
-        client.makedirs(hdfs_path) 
+        current_path = sanitize_hdfs_path(request.form.get('current_path', '/'))
+        new_dir_name = sanitize_entry_name(request.form.get('dir_name'))
+        hdfs_path = sanitize_hdfs_path(f"{current_path.rstrip('/')}/{new_dir_name}")
+        client.makedirs(hdfs_path)
         return jsonify({'message': f'Tạo thư mục thành công: {hdfs_path}'})
+    except ValueError as ve:
+        return jsonify({'message': str(ve)}), 400
     except Exception as e:
-        traceback.print_exc()
-        return jsonify({'message': f"Lỗi tạo thư mục HDFS: {type(e).__name__}: {e}"}), 500
+        logger.exception('Mkdir failed')
+        return jsonify({'message': f'Lỗi tạo thư mục HDFS: {type(e).__name__}: {e}'}), 500
+
 
 @app.route('/download/<path:path>')
 def download(path):
     try:
-        full_path = '/' + path.lstrip('/')
+        full_path = sanitize_hdfs_path(path)
         with client.read(full_path) as reader:
             data = BytesIO(reader.read())
-        filename = os.path.basename(path)
+        filename = sanitize_entry_name(os.path.basename(full_path))
         return send_file(data, as_attachment=True, download_name=filename)
+    except ValueError as ve:
+        return jsonify({'message': str(ve)}), 400
     except Exception as e:
-        traceback.print_exc()
-        return f"Lỗi tải file: {e}"
+        logger.exception('Download failed for %s', path)
+        return f'Lỗi tải file: {e}', 500
+
 
 @app.route('/download_zip/<path:path>')
 def download_zip(path):
-    full_path = '/' + path.lstrip('/')
-    dir_name = os.path.basename(full_path)
-    zip_filename = f"{dir_name}.zip"
+    try:
+        full_path = sanitize_hdfs_path(path)
+        if full_path == '/':
+            return jsonify({'message': 'Không hỗ trợ nén toàn bộ thư mục gốc /'}), 400
+        dir_name = sanitize_entry_name(os.path.basename(full_path))
+    except ValueError as ve:
+        return jsonify({'message': str(ve)}), 400
 
+    zip_filename = f'{dir_name}.zip'
     with tempfile.TemporaryFile() as temp_zip_file:
         with zipfile.ZipFile(temp_zip_file, 'w', zipfile.ZIP_DEFLATED) as zipf:
             try:
@@ -378,7 +426,6 @@ def download_zip(path):
                     for name, status in client.list(hdfs_path, status=True):
                         item_path = os.path.join(hdfs_path, name).replace('\\', '/')
                         arcname = os.path.join(current_dir_name, name).replace('\\', '/')
-
                         if status['type'] == 'FILE':
                             with client.read(item_path) as reader:
                                 data = reader.read()
@@ -387,13 +434,11 @@ def download_zip(path):
                             zip_dir(item_path, arcname)
 
                 zip_dir(full_path, dir_name)
-
             except Exception as e:
-                traceback.print_exc()
-                return f"Lỗi khi nén thư mục HDFS: {e}", 500
+                logger.exception('Zip failed for %s', full_path)
+                return f'Lỗi khi nén thư mục HDFS: {e}', 500
 
         temp_zip_file.seek(0)
-        
         return send_file(
             BytesIO(temp_zip_file.read()),
             mimetype='application/zip',
@@ -401,17 +446,22 @@ def download_zip(path):
             download_name=zip_filename
         )
 
+
 @app.route('/delete/<path:path>', methods=['DELETE'])
 def delete_file(path):
     try:
-        hdfs_path = '/' + path.lstrip('/')
+        hdfs_path = sanitize_hdfs_path(path)
+        if hdfs_path == '/':
+            return jsonify({'message': 'Từ chối xóa thư mục gốc /'}), 400
         client.delete(hdfs_path, recursive=True)
         return jsonify({'message': f'Xóa thành công: {hdfs_path}'})
+    except ValueError as ve:
+        return jsonify({'message': str(ve)}), 400
     except HdfsError as e:
-        traceback.print_exc()
+        logger.exception('HDFS error deleting %s', path)
         return jsonify({'message': f'Lỗi HDFS khi xóa: {e}'}), 500
     except Exception as e:
-        traceback.print_exc()
+        logger.exception('Unexpected error deleting %s', path)
         return jsonify({'message': f'Lỗi không xác định khi xóa: {e}'}), 500
 
 # --- ROUTES CHO XỬ LÝ DỮ LIỆU (ANALYSIS) ---

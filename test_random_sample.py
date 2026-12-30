@@ -1,3 +1,4 @@
+from hdfs_web.security_utils import resolve_model_path
 import pandas as pd
 import glob
 import random
@@ -8,12 +9,12 @@ import os
 # ====== 1️⃣ Nạp model ======
 print("🧠 Đang nạp mô hình...")
 delay_model = XGBClassifier()
-delay_model.load_model("flight_delay_model.json")
+delay_model.load_model(resolve_model_path("flight_delay_model.json"))
 
 cause_model = XGBClassifier()
-cause_model.load_model("flight_cause_model.json")
+cause_model.load_model(resolve_model_path("flight_cause_model.json"))
 
-label_encoder = joblib.load("label_encoder.pkl")
+label_encoder = joblib.load(resolve_model_path("label_encoder.pkl"))
 
 # ====== 2️⃣ Lấy file CSV ngẫu nhiên (từ 2002–2008) ======
 files = sorted(glob.glob("data/*.csv"))
