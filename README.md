@@ -113,7 +113,7 @@ python train_causes.py --data-dir data --output-dir hdfs_web --mode preflight
 
 ```bash
 pip install -r requirements-dev.txt
-pytest -v
+pytest tests -v
 ruff check hdfs_web/security_utils.py hdfs_web/mapper_ipcount.py hdfs_web/reducer_ipcount.py train.py train_causes.py tests
 ```
 

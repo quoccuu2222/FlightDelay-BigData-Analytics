@@ -27,4 +27,4 @@ jobs:
         run: ruff check --line-length 120 --select E,F,W,UP,B,C4 hdfs_web/security_utils.py hdfs_web/mapper_ipcount.py hdfs_web/reducer_ipcount.py train.py train_causes.py tests
 
       - name: Run unit tests
-        run: pytest -v
+        run: pytest tests -v
